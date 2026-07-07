@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Focus Timer</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<meta name="theme-color" content="#f2f0e9">
+<style>
+  /* ====== ステージ配色（15分ごと・和紙×墨、地色/印色ペア） ====== */
+  :root{
+    --bg:#eef1f3; --panel:#f7f8f9; --ink:#2b2a26; --muted:#8b877d;
+    --accent:#4a6a8a;            /* Q1 藍鉄 */
+    --rule:#d5d2c8;
+    --danger:#a84b3f;
+    font-size:16px;
+  }
+  body[data-q="1"]{--bg:#eff1ec;--panel:#f8f9f6;--accent:#66795a;--rule:#d3d3c6} /* 老竹 */
+  body[data-q="2"]{--bg:#f4f0e6;--panel:#faf7f0;--accent:#96763c;--rule:#dcd4c2} /* 黄橡 */
+  body[data-q="3"]{--bg:#f3edee;--panel:#faf5f6;--accent:#8a565e;--rule:#ddd0d2} /* 海老茶 */
+
+  *{box-sizing:border-box;margin:0}
+  html,body{height:100%}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:"Segoe UI Variable Text","Segoe UI",-apple-system,"Helvetica Neue",system-ui,sans-serif;
+    display:flex; flex-direction:column;
+    transition:background 1.2s ease;
+    user-select:none;
+    overflow:hidden;
+  }
+  @media (prefers-reduced-motion: reduce){
+    *,body{transition:none !important;animation:none !important}
+  }
+
+  /* ====== 上部：区間印（田）＋区間名 ====== */
+  header{
+    display:flex;align-items:center;gap:10px;
+    padding:12px 16px 0;
+  }
+  .seal{
+    width:30px;height:30px;flex:none;
+    display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:2px;
+  }
+  .cell{
+    position:relative;overflow:hidden;
+    border:1px solid var(--accent);
+    transition:border-color 1.2s ease;
+  }
+  .cell > i{
+    position:absolute;left:0;bottom:0;width:100%;height:0;
+    background:var(--accent);
+    transition:height .6s ease,background 1.2s ease;
+  }
+  .qtext{flex:1;min-width:0;display:flex;justify-content:space-between;align-items:baseline}
+  .qlabel{
+    font-size:.76rem;letter-spacing:.22em;font-weight:700;color:var(--accent);
+    transition:color 1.2s ease;
+  }
+  .qrange{font-size:.7rem;color:var(--muted);font-variant-numeric:tabular-nums;letter-spacing:.04em}
+
+  /* ====== 中央：時間表示 ====== */
+  main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0}
+  #time{
+    font-size:clamp(3.2rem,25vw,5.6rem);
+    font-weight:400;line-height:1;
+    font-variant-numeric:tabular-nums;
+    font-feature-settings:"tnum";
+    letter-spacing:.01em;
+  }
+  #time .unit{color:var(--muted);font-weight:400}
+  #state{margin-top:8px;font-size:.72rem;letter-spacing:.18em;color:var(--muted);height:1em}
+
+  /* ====== 操作ボタン（罫線・矩形・漢字ラベル） ====== */
+  .controls{
+    display:grid;grid-template-columns:1fr 1.5fr 1fr;gap:8px;
+    padding:6px 14px 12px;
+  }
+  button{
+    font-family:inherit;cursor:pointer;color:var(--ink);
+    background:transparent;border:1px solid var(--rule);border-radius:0;
+    padding:9px 4px 8px;min-height:44px;
+    font-size:.86rem;letter-spacing:.14em;
+    display:flex;align-items:baseline;justify-content:center;gap:6px;
+    transition:border-color .2s ease,background .2s ease,color .2s ease;
+  }
+  button:hover{border-color:var(--accent)}
+  button:active{background:rgba(0,0,0,.05)}
+  button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  button kbd{
+    font-family:inherit;font-size:.62rem;letter-spacing:.05em;
+    color:var(--muted);border:0;
+  }
+  #btnStart{
+    background:var(--accent);border-color:var(--accent);color:#fdfdfb;
+    font-weight:700;
+    transition:background 1.2s ease,border-color 1.2s ease;
+  }
+  #btnStart kbd{color:rgba(255,255,255,.75)}
+  button:disabled{opacity:.35;cursor:default}
+  button:disabled:hover{border-color:var(--rule)}
+  #btnReset.confirm{background:var(--danger);border-color:var(--danger);color:#fff}
+  #btnReset.confirm kbd{color:rgba(255,255,255,.75)}
+
+  /* ====== チェックポイント（帳簿） ====== */
+  section{
+    background:var(--panel);
+    border-top:1px solid var(--rule);
+    padding:9px 14px 10px;max-height:38%;display:flex;flex-direction:column;
+    transition:background 1.2s ease,border-color 1.2s ease;
+  }
+  .sechead{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+  .sechead h2{font-size:.68rem;letter-spacing:.22em;color:var(--muted);font-weight:700}
+  #btnCopy{
+    border:0;background:transparent;color:var(--muted);
+    font-size:.68rem;padding:4px 6px;min-height:0;letter-spacing:.1em;
+  }
+  #btnCopy:hover{color:var(--ink)}
+  #cps{list-style:none;overflow-y:auto;font-size:.82rem;min-height:1.4em;padding:0}
+  #cps li{
+    display:flex;gap:9px;align-items:baseline;padding:5px 1px;
+    border-bottom:1px dotted var(--rule);
+  }
+  #cps li:last-child{border-bottom:0}
+  .cp-n{color:var(--muted);font-size:.7rem;width:2em;flex:none;font-variant-numeric:tabular-nums}
+  .cp-t{font-variant-numeric:tabular-nums;font-weight:700;width:3.1em;flex:none}
+  .cp-d{font-variant-numeric:tabular-nums;color:var(--accent);font-size:.74rem;width:3.6em;flex:none;transition:color 1.2s ease}
+  .cp-label{
+    flex:1;background:transparent;border:0;border-bottom:1px solid transparent;
+    color:var(--ink);
+    font-family:inherit;font-size:.8rem;padding:1px 2px;min-width:0;border-radius:0;
+  }
+  .cp-label::placeholder{color:#b3afa4}
+  .cp-label:focus{outline:0;border-bottom-color:var(--accent)}
+  #empty{color:#a19d92;font-size:.72rem;padding:3px 1px;letter-spacing:.06em}
+</style>
+</head>
+<body data-q="0">
+
+<header>
+  <div class="seal" id="seal" role="img" aria-label="Quarter-hour position within the hour">
+    <div class="cell"><i></i></div>
+    <div class="cell"><i></i></div>
+    <div class="cell"><i></i></div>
+    <div class="cell"><i></i></div>
+  </div>
+  <div class="qtext">
+    <span class="qlabel" id="qlabel">QUARTER 1</span>
+    <span class="qrange" id="qrange">0–15 min</span>
+  </div>
+</header>
+
+<main>
+  <div id="time" aria-live="off">0<span class="unit">:</span>00</div>
+  <div id="state"></div>
+</main>
+
+<div class="controls">
+  <button id="btnReset" title="Reset (press twice to confirm / R×2)" aria-label="Reset">Reset <kbd>R×2</kbd></button>
+  <button id="btnStart" title="Start / Pause (Space)" aria-label="Start"><span id="startLabel">Start</span> <kbd>␣</kbd></button>
+  <button id="btnCp" title="Checkpoint (C)" aria-label="Checkpoint" disabled>Mark <kbd>C</kbd></button>
+</div>
+
+<section>
+  <div class="sechead">
+    <h2>LOG</h2>
+    <button id="btnCopy" title="Copy list as tab-separated text">Copy</button>
+  </div>
+  <ul id="cps"></ul>
+  <div id="empty">Press “Mark” to log the elapsed time</div>
+</section>
+
+<script>
+'use strict';
+/* ================= 状態 =================
+   経過 = accumulated + (running ? now - startEpoch : 0)
+   開始時刻基準のため setInterval のズレやスロットリングの影響を受けない */
+const KEY='focus-timer-v1';
+let st = load() || {running:false, startEpoch:null, accumulated:0, checkpoints:[]};
+
+const $=id=>document.getElementById(id);
+const elTime=$('time'), elState=$('state'), elQlabel=$('qlabel'), elQrange=$('qrange');
+const cells=[...document.querySelectorAll('.cell > i')];
+const btnStart=$('btnStart'), btnReset=$('btnReset'), btnCp=$('btnCp');
+const startLabel=$('startLabel');
+const QNAME=['QUARTER 1','QUARTER 2','QUARTER 3','QUARTER 4'];
+
+function now(){return Date.now();}
+function elapsedMs(){return st.accumulated + (st.running ? now()-st.startEpoch : 0);}
+function save(){localStorage.setItem(KEY, JSON.stringify(st));}
+function load(){
+  try{const s=JSON.parse(localStorage.getItem(KEY)); if(s&&typeof s.accumulated==='number')return s;}catch(e){}
+  return null;
+}
+
+/* ================= 表示 ================= */
+function fmt(ms){
+  const m=Math.floor(ms/60000), h=Math.floor(m/60);
+  return h+'<span class="unit">:</span>'+String(m%60).padStart(2,'0');
+}
+function fmtPlain(ms){
+  const m=Math.floor(ms/60000), h=Math.floor(m/60);
+  return h+':'+String(m%60).padStart(2,'0');
+}
+function render(){
+  const ms=elapsedMs(), min=Math.floor(ms/60000), minInHour=min%60;
+  const q=Math.floor(minInHour/15);          // 0..3（1時間内の位置）
+  elTime.innerHTML=fmt(ms);
+  document.body.dataset.q=q;
+  elQlabel.textContent=QNAME[q];
+  elQrange.textContent=(q*15)+'–'+((q+1)*15)+' min';
+  cells.forEach((c,i)=>{
+    c.style.height = i<q?'100%': i===q? ((minInHour%15)/15*100)+'%' : '0%';
+  });
+  if(!resetArmed){
+    elState.textContent = st.running ? '' : (ms>0?'PAUSED':'');
+  }
+  startLabel.textContent = st.running?'Pause':'Start';
+  btnStart.title = st.running?'Pause (Space)':'Start (Space)';
+  btnStart.setAttribute('aria-label', st.running?'Pause':'Start');
+  btnCp.disabled = !st.running && ms===0;
+  document.title = fmtPlain(ms) + (st.running?' ▶':' ⏸') + ' Focus Timer';
+}
+
+/* ================= 操作 ================= */
+function toggle(){
+  if(st.running){ st.accumulated=elapsedMs(); st.running=false; st.startEpoch=null; }
+  else{ st.startEpoch=now(); st.running=true; }
+  save(); render();
+}
+
+let resetArmed=null;
+function reset(){
+  if(resetArmed){                    // 2度押しで確定
+    clearTimeout(resetArmed); resetArmed=null;
+    btnReset.classList.remove('confirm');
+    st={running:false,startEpoch:null,accumulated:0,checkpoints:[]};
+    save(); renderCps(); render();
+    return;
+  }
+  btnReset.classList.add('confirm');
+  elState.textContent='Press again to reset';
+  resetArmed=setTimeout(()=>{resetArmed=null;btnReset.classList.remove('confirm');render();},2500);
+}
+
+function checkpoint(){
+  const ms=elapsedMs(); if(ms===0&&!st.running)return;
+  st.checkpoints.push({ms:ms,label:''});
+  save(); renderCps(true); render();
+}
+
+/* ================= チェックポイント一覧 ================= */
+const elCps=$('cps'), elEmpty=$('empty');
+function renderCps(focusLast){
+  elCps.innerHTML='';
+  elEmpty.style.display = st.checkpoints.length?'none':'';
+  st.checkpoints.forEach((c,i)=>{
+    const prev=i>0?st.checkpoints[i-1].ms:0;
+    const li=document.createElement('li');
+    li.innerHTML='<span class="cp-n">'+(i+1)+'</span>'+
+      '<span class="cp-t">'+fmtPlain(c.ms)+'</span>'+
+      '<span class="cp-d">+'+fmtPlain(c.ms-prev)+'</span>';
+    const input=document.createElement('input');
+    input.className='cp-label'; input.placeholder='label'; input.maxLength=40; input.value=c.label;
+    input.addEventListener('input',()=>{c.label=input.value;save();});
+    input.addEventListener('keydown',e=>{if(e.key==='Enter')input.blur();});
+    li.appendChild(input);
+    elCps.prepend(li);                 // 新しいものを上に
+  });
+  if(focusLast&&elCps.firstElementChild){
+    elCps.firstElementChild.querySelector('.cp-label').focus();
+  }
+}
+
+$('btnCopy').addEventListener('click',async()=>{
+  if(!st.checkpoints.length)return;
+  const tsv=st.checkpoints.map((c,i)=>{
+    const prev=i>0?st.checkpoints[i-1].ms:0;
+    return (i+1)+'\t'+fmtPlain(c.ms)+'\t+'+fmtPlain(c.ms-prev)+'\t'+c.label;
+  }).join('\n');
+  try{await navigator.clipboard.writeText(tsv);
+    $('btnCopy').textContent='Copied ✓';
+    setTimeout(()=>$('btnCopy').textContent='Copy',1800);
+  }catch(e){}
+});
+
+/* ================= イベント ================= */
+btnStart.addEventListener('click',toggle);
+btnReset.addEventListener('click',reset);
+btnCp.addEventListener('click',checkpoint);
+document.addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT')return;
+  if(e.code==='Space'){e.preventDefault();toggle();}
+  else if(e.key==='c'||e.key==='C'){checkpoint();}
+  else if(e.key==='r'||e.key==='R'){reset();}
+});
+
+/* 1秒ごとに再計算（表示は分単位なので描画変化は毎分のみ） */
+setInterval(render,1000);
+renderCps(); render();
+
+/* PWA */
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
